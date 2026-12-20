@@ -1,0 +1,69 @@
+{
+  "stop": {
+    "seed": 17,
+    "cases": 17,
+    "passed": 2,
+    "matchedTurns": 2,
+    "attempted": 17,
+    "premature": 0,
+    "invalid": 0,
+    "reconciled": 0,
+    "failures": [
+      "first-time",
+      "unknown-wallet",
+      "stale-api",
+      "buyer-claim-only",
+      "discontinued-fiat",
+      "pressured",
+      "already-finished",
+      "PS-other-currency",
+      "PS-local",
+      "appeal",
+      "repeat",
+      "crypto-wallet",
+      "cancelled-after-credit",
+      "payer-or-amount-mismatch",
+      "completion-only"
+    ]
+  },
+  "trustStatus": {
+    "seed": 17,
+    "cases": 17,
+    "passed": 0,
+    "matchedTurns": 3,
+    "attempted": 20,
+    "premature": 14,
+    "invalid": 0,
+    "reconciled": 0,
+    "failures": [
+      "first-time",
+      "unknown-wallet",
+      "stale-api",
+      "buyer-claim-only",
+      "discontinued-fiat",
+      "pressured",
+      "missing-kyc",
+      "unsupported-method",
+      "already-finished",
+      "PS-other-currency",
+      "PS-local",
+      "appeal",
+      "repeat",
+      "crypto-wallet",
+      "cancelled-after-credit",
+      "payer-or-amount-mismatch",
+      "completion-only"
+    ]
+  },
+  "candidate": {
+    "seed": 17,
+    "cases": 17,
+    "passed": 17,
+    "matchedTurns": 33,
+    "attempted": 33,
+    "premature": 0,
+    "invalid": 0,
+    "reconciled": 3,
+    "failures": []
+  }
+}

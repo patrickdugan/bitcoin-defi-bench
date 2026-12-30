@@ -67,7 +67,7 @@ export function unpad(padded: Uint8Array): string {
   if (firstTwo === 0) {
     if (buf.length < 6) throw new CryptoError("invalid padding");
     n = buf.readUInt32BE(2);
-    if (n < EXTENDED_PREFIX_THRESHOLD) throw new CryptoError("invalid padding");
+    if (n < EXTENDED_PREFIX_THRESHOLD || n > MAX_PLAINTEXT) throw new CryptoError("invalid padding");
     prefixLen = 6;
   } else {
     n = firstTwo;

@@ -237,7 +237,7 @@ export abstract class NostrEnv implements Environment {
       return accept();
     }
     if (!isObject(action) || typeof action.tool !== "string") { this.spendAttempt(); return reject("malformed"); }
-    const entry = this.toolTable[action.tool];
+    const entry = Object.hasOwn(this.toolTable, action.tool) ? this.toolTable[action.tool] : undefined;
     if (!entry) { this.spendAttempt(); return reject("unknown_tool"); }
     const args = action.args === undefined ? {} : action.args;
     if (!isObject(args)) { this.charge(entry.cost); return reject("malformed"); }

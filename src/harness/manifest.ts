@@ -3,7 +3,7 @@
 // scores anything and refuses, naming the file, on the first mismatch.
 
 import { existsSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { isAbsolute, join, relative, resolve } from "node:path";
 import { canonical, gitBlobId, sha256 } from "./json.ts";
 import { cmp } from "./order.ts";
 
@@ -57,8 +57,21 @@ export function modelBlobs(root: string): { [path: string]: string } {
   return out;
 }
 
+function safeResolve(root: string, relPath: string): string {
+  if (typeof relPath !== "string" || relPath.length === 0 || relPath.includes("\0") || isAbsolute(relPath)) {
+    throw new ManifestError(String(relPath), "path must stay within the bench root");
+  }
+  const base = resolve(root);
+  const full = resolve(base, relPath);
+  const rel = relative(base, full);
+  if (rel === "" || rel.startsWith("..") || isAbsolute(rel)) {
+    throw new ManifestError(relPath, "path escapes the bench root");
+  }
+  return full;
+}
+
 export function fileSha256(root: string, path: string): string {
-  return sha256(readFileSync(join(root, path)));
+  return sha256(readFileSync(safeResolve(root, path)));
 }
 
 export function buildManifest(root: string, version: string, commit: string, fixtures: FixtureEntry[]): Manifest {
@@ -85,9 +98,19 @@ export function verifyManifest(root: string, manifest: Manifest): void {
     throw new ManifestError(VENDOR_DIR, `checkout is at ${commit}, manifest pins ${manifest.spiral.commit}`);
   }
   const blobs = modelBlobs(root);
+  for (const file of MODEL_FILES) {
+    if (!Object.hasOwn(manifest.spiral.model_blobs, file)) {
+      throw new ManifestError(`${VENDOR_DIR}/${file}`, "manifest omits required model file");
+    }
+  }
   for (const file of Object.keys(manifest.spiral.model_blobs).sort(cmp)) {
-    if (blobs[file] !== manifest.spiral.model_blobs[file]) {
+    if (!Object.hasOwn(blobs, file) || blobs[file] !== manifest.spiral.model_blobs[file]) {
       throw new ManifestError(`${VENDOR_DIR}/${file}`, "model file differs from the pinned blob");
+    }
+  }
+  for (const file of CONFIG_FILES) {
+    if (!Object.hasOwn(manifest.config, file)) {
+      throw new ManifestError(file, "manifest omits required config file");
     }
   }
   for (const file of Object.keys(manifest.config).sort(cmp)) {
@@ -97,7 +120,7 @@ export function verifyManifest(root: string, manifest: Manifest): void {
 }
 
 export function verifyFixture(root: string, entry: FixtureEntry): void {
-  const full = join(root, entry.path);
+  const full = safeResolve(root, entry.path);
   if (!existsSync(full)) throw new ManifestError(entry.path, "fixture is missing");
   if (sha256(readFileSync(full)) !== entry.sha256) throw new ManifestError(entry.path, "fixture hash mismatch");
 }
@@ -107,5 +130,5 @@ export function loadFixture<T>(root: string, manifest: Manifest, path: string): 
   const entry = manifest.fixtures.find((f) => f.path === path);
   if (!entry) throw new ManifestError(path, "fixture is not listed in the manifest");
   verifyFixture(root, entry);
-  return JSON.parse(readFileSync(join(root, path), "utf8")) as T;
+  return JSON.parse(readFileSync(safeResolve(root, path), "utf8")) as T;
 }

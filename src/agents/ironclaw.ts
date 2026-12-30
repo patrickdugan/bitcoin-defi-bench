@@ -78,8 +78,12 @@ export class IronClawBackend implements Backend {
     if (url.protocol !== "http:" || !["127.0.0.1", "localhost", "[::1]"].includes(url.hostname)) {
       throw new Error(`IronClaw backend accepts http loopback addresses only, got ${url.protocol}//${url.hostname}`);
     }
+    if (url.username || url.password || url.search || url.hash) {
+      throw new Error("IronClaw backend baseUrl must not include credentials, query parameters, or fragments");
+    }
     this.options = options;
-    this.endpoint = `${options.baseUrl.replace(/\/+$/, "")}/api/v1/responses`;
+    const basePath = url.pathname.replace(/\/+$/, "");
+    this.endpoint = `${url.origin}${basePath}/api/v1/responses`;
   }
 
   describe(): Json {
@@ -134,12 +138,26 @@ export class IronClawBackend implements Backend {
     const headers: { [name: string]: string | number } = { "content-type": "application/json", "content-length": Buffer.byteLength(payload) };
     if (token) headers.authorization = `Bearer ${token}`;
     const timeoutMs = this.options.timeoutMs ?? 3_600_000;
+    const maxResponseBytes = 32 * 1024 * 1024;
     return new Promise((resolve, reject) => {
       const req = request(this.endpoint, { method: "POST", headers }, (res) => {
         const chunks: Buffer[] = [];
-        res.on("data", (chunk: Buffer) => chunks.push(chunk));
+        let totalBytes = 0;
+        let overflowed = false;
+        res.on("data", (chunk: Buffer) => {
+          totalBytes += chunk.length;
+          if (totalBytes > maxResponseBytes) {
+            overflowed = true;
+            req.destroy(new Error(`IronClaw response exceeded ${maxResponseBytes} bytes`));
+            return;
+          }
+          chunks.push(chunk);
+        });
         res.on("error", reject);
-        res.on("end", () => resolve({ status: res.statusCode ?? 0, text: Buffer.concat(chunks).toString("utf8") }));
+        res.on("end", () => {
+          if (overflowed) return;
+          resolve({ status: res.statusCode ?? 0, text: Buffer.concat(chunks).toString("utf8") });
+        });
       });
       req.setTimeout(timeoutMs, () => req.destroy(new Error(`IronClaw did not answer within ${timeoutMs} ms`)));
       req.on("error", reject);

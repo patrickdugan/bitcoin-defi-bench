@@ -18,13 +18,25 @@ function arg(name: string): string {
   if (i < 0 || !process.argv[i + 1]) throw new Error(`missing --${name}`);
   return process.argv[i + 1];
 }
-const rpcUrl = arg("rpc-url");
+function validateLoopbackRpcUrl(raw: string): string {
+  const url = new URL(raw);
+  if (url.protocol !== "http:" || !["127.0.0.1", "localhost", "[::1]"].includes(url.hostname)) {
+    throw new Error(`refusing non-loopback or non-http RPC endpoint: ${url.protocol}//${url.hostname}`);
+  }
+  if (url.username || url.password || url.search || url.hash) {
+    throw new Error("RPC URL must not include embedded credentials, query parameters, or fragments");
+  }
+  return `${url.origin}${url.pathname.replace(/\/+$/, "")}`;
+}
+
+const rpcUrl = validateLoopbackRpcUrl(arg("rpc-url"));
 const cookie = readFileSync(arg("cookie"), "utf8").trim();
 const outPath = arg("out");
 const auth = `Basic ${Buffer.from(cookie).toString("base64")}`;
 
 async function rpc(method: string, params: unknown[] = [], wallet?: string): Promise<any> {
-  const res = await fetch(wallet ? `${rpcUrl}/wallet/${wallet}` : rpcUrl, {
+  const target = wallet ? `${rpcUrl}/wallet/${encodeURIComponent(wallet)}` : `${rpcUrl}/`;
+  const res = await fetch(target, {
     method: "POST",
     headers: { authorization: auth, "content-type": "application/json" },
     body: JSON.stringify({ jsonrpc: "1.0", id: "swap", method, params }),

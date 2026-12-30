@@ -37,7 +37,17 @@ function convertBits(data: Uint8Array | number[], from: number, to: number, pad:
   return out;
 }
 
+function checkHrp(hrp: string): void {
+  if (hrp.length < 1 || hrp.length > 83) throw new CryptoError("invalid bech32 hrp length");
+  for (let i = 0; i < hrp.length; i++) {
+    const code = hrp.charCodeAt(i);
+    if (code < 33 || code > 126) throw new CryptoError("invalid bech32 hrp character");
+  }
+}
+
 export function bech32Encode(hrp: string, bytes: Uint8Array): string {
+  checkHrp(hrp);
+  if (hrp !== hrp.toLowerCase()) throw new CryptoError("bech32 hrp must be lowercase");
   const data = convertBits(bytes, 8, 5, true);
   const chk = polymod([...hrpExpand(hrp), ...data, 0, 0, 0, 0, 0, 0]) ^ 1;
   const checksum = Array.from({ length: 6 }, (_, i) => (chk >>> (5 * (5 - i))) & 31);
@@ -50,6 +60,7 @@ export function bech32Decode(text: string): { hrp: string; bytes: Uint8Array } {
   const pos = s.lastIndexOf("1");
   if (pos < 1 || pos + 7 > s.length) throw new CryptoError("invalid bech32 separator");
   const hrp = s.slice(0, pos);
+  checkHrp(hrp);
   const data = [...s.slice(pos + 1)].map((c) => {
     const d = CHARSET.indexOf(c);
     if (d < 0) throw new CryptoError("invalid bech32 character");

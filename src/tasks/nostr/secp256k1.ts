@@ -139,7 +139,7 @@ export function taggedHash(tag: string, ...parts: Uint8Array[]): Uint8Array {
 
 /** BIP-340 lift_x: the point with x-coordinate x and even y, or an error. */
 export function liftX(x: bigint): { x: bigint; y: bigint } {
-  if (x >= P) throw new CryptoError("x is not a field element");
+  if (x < 0n || x >= P) throw new CryptoError("x is not a field element");
   const c = mod(x * x * x + 7n);
   const y = pow(c, (P + 1n) / 4n);
   if ((y * y) % P !== c) throw new CryptoError("x is not on the curve");

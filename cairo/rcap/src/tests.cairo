@@ -55,6 +55,12 @@ fn empty_batch_panics() {
 }
 
 #[test]
+#[should_panic(expected: 'Merkle path length mismatch')]
+fn trailing_directions_panic() {
+    claim(witness(11, 22, 33, 1000, 500, array![7], array![0, 1]));
+}
+
+#[test]
 fn batch_returns_one_statement_per_claim_in_order() {
     let out: Array<Statement> = main(Batch { claims: array![
         witness(1, 2, 3, 10, 10, array![], array![]),

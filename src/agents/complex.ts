@@ -63,7 +63,7 @@ export function compilePackage(text: string, code: PackageCode): CompiledPackage
     const [head, args] = [m[1]!, m[2]!.trim().split(/\s+/)];
     if (head === "skill") { if (skill !== null || args.length !== 1) throw new Error("a package names one skill"); skill = args[0]!; continue; }
     if (head === "complex") { if (name !== null || args.length !== 1) throw new Error("a package names one complex"); name = args[0]!; continue; }
-    if (!(head in declared)) throw new Error(`unknown package atom (${head} ...)`);
+    if (!Object.hasOwn(declared, head)) throw new Error(`unknown package atom (${head} ...)`);
     if (head === "gate") { if (declared.gate!.length) throw new Error("a package declares one gate"); declared.gate = args; continue; }
     if (args.length !== 1) throw new Error(`(${head} ...) takes one name`);
     if (declared[head]!.includes(args[0]!)) throw new Error(`${head} ${args[0]} is declared twice`);
@@ -72,7 +72,7 @@ export function compilePackage(text: string, code: PackageCode): CompiledPackage
   if (name === null) throw new Error("the package names no complex");
   if (skill !== code.skill.name) throw new Error(`${name}: declares skill ${skill}, implements ${code.skill.name}`);
   const match = (kind: string, implemented: object): void => {
-    const missing = declared[kind]!.filter((n) => !(n in implemented));
+    const missing = declared[kind]!.filter((n) => !Object.hasOwn(implemented, n));
     const extra = Object.keys(implemented).filter((n) => !declared[kind]!.includes(n));
     if (missing.length) throw new Error(`${name}: declared ${kind} not implemented: ${missing.join(", ")}`);
     if (extra.length) throw new Error(`${name}: implemented ${kind} not declared: ${extra.join(", ")}`);

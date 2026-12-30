@@ -28,6 +28,7 @@ pub mod Error {
     pub const EMPTY_BATCH: felt252 = 'Batch has no claims';
     pub const OVERCLAIM: felt252 = 'Claimed value exceeds object';
     pub const PATH_DIRECTION: felt252 = 'Path direction must be 0 or 1';
+    pub const PATH_LENGTH_MISMATCH: felt252 = 'Merkle path length mismatch';
 }
 
 // A settled object as the claimant knows it, and the key that satisfies its authority.
@@ -72,6 +73,7 @@ fn hash3(a: felt252, b: felt252, c: felt252) -> felt252 {
 // The statement of one claim, from its witness.
 pub fn claim(w: Witness) -> Statement {
     assert(w.claimed <= w.value, Error::OVERCLAIM);
+    assert(w.siblings.len() == w.directions.len(), Error::PATH_LENGTH_MISMATCH);
     let pk = hash2('pk', w.k);
     let cm = hash2('cm', w.s);
     let nf = hash3('nf', w.k, w.id);

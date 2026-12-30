@@ -136,6 +136,7 @@ export interface Exchange {
 export function extractAction(reply: string): Json {
   const text = reply.trim();
   for (let start = text.indexOf("{"); start >= 0; start = text.indexOf("{", start + 1)) {
+    if (text.indexOf("}", start) < 0) break;
     let depth = 0;
     let inString = false;
     for (let i = start; i < text.length; i++) {
@@ -185,9 +186,13 @@ export class ChatAgent implements Agent {
     if (url.protocol !== "http:" || !["127.0.0.1", "localhost", "[::1]"].includes(url.hostname)) {
       throw new Error(`chat adapter accepts http loopback endpoints only, got ${url.protocol}//${url.hostname}`);
     }
+    if (url.username || url.password || url.search || url.hash) {
+      throw new Error("chat adapter baseUrl must not include credentials, query parameters, or fragments");
+    }
     if (options.backend && options.contextTurns !== undefined) throw new Error("a backend holds the whole conversation; contextTurns does not apply to it");
     this.options = options;
-    this.endpoint = `${options.baseUrl.replace(/\/+$/, "")}/chat/completions`;
+    const basePath = url.pathname.replace(/\/+$/, "");
+    this.endpoint = `${url.origin}${basePath}/chat/completions`;
     this.id = `${options.name}@${sha256(canonical(this.describe())).slice(0, 12)}`;
     for (const [key, reply] of options.replay ?? []) { this.cache.set(key, reply); this.fromReplay.add(key); }
   }
@@ -357,12 +362,24 @@ export class ChatAgent implements Agent {
   private post(body: object): Promise<Reply> {
     const payload = JSON.stringify(body);
     const timeoutMs = this.options.timeoutMs ?? 3_600_000;
+    const maxResponseBytes = 32 * 1024 * 1024;
     return new Promise<Reply>((resolve, reject) => {
       const req = request(this.endpoint, { method: "POST", headers: { "content-type": "application/json", "content-length": Buffer.byteLength(payload) } }, (res) => {
         const chunks: Buffer[] = [];
-        res.on("data", (chunk: Buffer) => chunks.push(chunk));
+        let totalBytes = 0;
+        let overflowed = false;
+        res.on("data", (chunk: Buffer) => {
+          totalBytes += chunk.length;
+          if (totalBytes > maxResponseBytes) {
+            overflowed = true;
+            req.destroy(new Error(`chat endpoint response exceeded ${maxResponseBytes} bytes`));
+            return;
+          }
+          chunks.push(chunk);
+        });
         res.on("error", reject);
         res.on("end", () => {
+          if (overflowed) return;
           const text = Buffer.concat(chunks).toString("utf8");
           if (res.statusCode !== 200) { reject(new Error(`chat endpoint returned HTTP ${res.statusCode}: ${text.slice(0, 300)}`)); return; }
           try {

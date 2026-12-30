@@ -129,6 +129,7 @@ export function dleqVerify(pubA: Affine, blinded: Affine, signed: Affine, d: Dle
 /** A Cashu proof as a wallet holds it (NUT-00), with the NUT-12 DLEQ that carries r. */
 export interface ProofJson { amount: number; id: string; secret: string; C: string; dleq?: { e: string; s: string; r: string } }
 
+const MAX_MEMO_ENTRIES = 8192;
 const memo = new Map<string, boolean>();
 
 /**
@@ -136,7 +137,20 @@ const memo = new Map<string, boolean>();
  * B' = Y + rG, then the BlindSignature check. False on any malformed field. Memoized: a pure function.
  */
 export function proofDleqValid(keyHex: string, proof: ProofJson): boolean {
-  const key = `${keyHex}|${proof.secret}|${proof.C}|${proof.dleq?.e}|${proof.dleq?.s}|${proof.dleq?.r}`;
+  if (
+    typeof keyHex !== "string" ||
+    !proof ||
+    typeof proof.secret !== "string" ||
+    typeof proof.C !== "string" ||
+    !proof.dleq ||
+    typeof proof.dleq.e !== "string" ||
+    typeof proof.dleq.s !== "string" ||
+    typeof proof.dleq.r !== "string"
+  ) {
+    return false;
+  }
+  // Use unambiguous JSON array encoding so delimiters in proof.secret cannot collide across fields.
+  const key = JSON.stringify([keyHex, proof.secret, proof.C, proof.dleq.e, proof.dleq.s, proof.dleq.r]);
   const hit = memo.get(key);
   if (hit !== undefined) return hit;
   let ok = false;
@@ -144,7 +158,7 @@ export function proofDleqValid(keyHex: string, proof: ProofJson): boolean {
     const d = proof.dleq;
     const pubA = decompress(keyHex);
     const c = decompress(proof.C);
-    if (d && typeof proof.secret === "string" && /^[0-9a-f]{64}$/.test(d.e) && /^[0-9a-f]{64}$/.test(d.s) && /^[0-9a-f]{64}$/.test(d.r)) {
+    if (/^[0-9a-f]{64}$/.test(d.e) && /^[0-9a-f]{64}$/.test(d.s) && /^[0-9a-f]{64}$/.test(d.r)) {
       const r = bytesToBigInt(hexToBytes(d.r));
       if (r > 0n && r < N) {
         const signed = add(c, mul(pubA, r, "rA"), "C'");
@@ -153,14 +167,29 @@ export function proofDleqValid(keyHex: string, proof: ProofJson): boolean {
       }
     }
   } catch { ok = false; }
+  if (memo.size >= MAX_MEMO_ENTRIES) memo.clear();
   memo.set(key, ok);
   return ok;
 }
 
 /** NUT-02 version 1 keyset id: "00" ‖ the first 14 hex characters of SHA256 of the compressed keys concatenated in amount order. */
 export function keysetIdV1(keys: { [amount: string]: string }): string {
-  const amounts = Object.keys(keys).map(Number).sort((a, b) => a - b);
-  const bytes = sha256Bytes(...amounts.map((a) => hexToBytes(keys[String(a)]!, 33)));
+  const entries = Object.keys(keys);
+  if (entries.length === 0) throw new CryptoError("keyset must not be empty");
+  const amounts: number[] = [];
+  for (const raw of entries) {
+    const n = Number(raw);
+    if (!Number.isSafeInteger(n) || n <= 0 || String(n) !== raw) {
+      throw new CryptoError(`invalid keyset amount: ${raw}`);
+    }
+    amounts.push(n);
+  }
+  amounts.sort((a, b) => a - b);
+  const bytes = sha256Bytes(...amounts.map((a) => {
+    const hex = keys[String(a)]!;
+    decompress(hex);
+    return hexToBytes(hex, 33);
+  }));
   return `00${bytesToHex(bytes).slice(0, 14)}`;
 }
 
